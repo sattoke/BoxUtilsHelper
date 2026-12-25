@@ -6,7 +6,7 @@ ${Using:StrFunc} StrRep
 Unicode true
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\Japanese.nlf"
 Name "BoxUtilsHelper"
-OutFile "Install-__VERSION__.__ARCH__.exe"
+OutFile "__INSTALLER__"
 InstallDir "$LOCALAPPDATA\BoxUtilsHelper"
 RequestExecutionLevel user
 XPStyle on

@@ -7,7 +7,7 @@ GitHubからインストーラーのバイナリファイルを入手する方�
 後者は開発者向けの方法のため、通常はバイナリファイルを入手すること(インストールが簡単)。
 
 ## GitHubからインストーラーのバイナリファイルを入手する場合 (一般利用者向け：通常はこちらを利用すること)
-[GitHubのBoxUtilsHelperのリリースページ](https://github.com/sattoke/BoxUtilsHelper/releases) から最新のリリースに含まれる `Install-x.y.z.x86_64.exe` をダウンロードする。 ( `x.y.z` はバージョン番号 )
+[GitHubのBoxUtilsHelperのリリースページ](https://github.com/sattoke/BoxUtilsHelper/releases) から最新のリリースに含まれる `BoxUtilsHelper-x.y.z-x64-Setup.exe` をダウンロードする。 ( `x.y.z` はバージョン番号 )
 
 ## GitHubにあるコードからインストーラーを作成する場合 (開発者向け)
 
@@ -22,7 +22,7 @@ GitHubからインストーラーのバイナリファイルを入手する方�
     $ git clone git@github.com:sattoke/BoxUtilsHelper.git
     ```
 
-1. リポジトリのトップディレクトリで `make` を実行するとインストーラー (`Install-x.y.z.x86_64.exe`) が作成される。
+1. リポジトリのトップディレクトリで `make` を実行するとインストーラー (`BoxUtilsHelper-x.y.z-x64-Setup.exe`) が作成される。
 
     ```sh
     $ cd BoxUtilsHelper
@@ -36,13 +36,13 @@ BoxUtilsHelperをインストールする前にChrome拡張機能 [BoxUtils](htt
 いずれの方法でインストールした場合でも、インストール先は `%LOCALAPPDATA%\BoxUtilsHelper` となる。
 
 ## BoxUtilsをchrome ウェブストアからインストールした場合 (一般利用者向け：通常はこちらを利用すること)
-1. インストーラー (`Install-x.y.z.x86_64.exe`) を実行
+1. インストーラー (`BoxUtilsHelper-x.y.z-x64-Setup.exe`) を実行
 1. 拡張機能のIDの入力を求められる画面ではデフォルトの値 (`gagpkhipmdbjnflmcfjjchoielldogmm`) のままとし、後はインストーラの指示通りに進めればよい。
 
 ## BoxUtilsをchrome ウェブストア以外(GitHub)からインストールした場合 (開発者向け)
 1. Chromeのアドレスバーに `chrome://extensions/` と入力するか、Chromeのメニュー（ケバブメニュー）から、「設定」→「拡張機能」と選択することで拡張機能の管理画面を開く
 1. 拡張機能一覧からBoxUtilsを探し、そこの `ID` 欄に記載されている拡張機能のID(英字32桁)をメモする。
-1. BoxUtilsHelperのインストーラー (`Install-x.y.z.x86_64.exe`) を実行する。
+1. BoxUtilsHelperのインストーラー (`BoxUtilsHelper-x.y.z-x64-Setup.exe`) を実行する。
 1. 拡張機能のIDの入力を求められるためメモした拡張機能のIDを入力して、後はインストーラの指示通りに進める。
 
 
