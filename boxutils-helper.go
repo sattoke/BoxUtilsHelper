@@ -25,7 +25,7 @@ func main() {
 	}
 
 	message := make([]byte, length)
-	if _, err := os.Stdin.Read(message); err != nil {
+	if _, err := io.ReadFull(os.Stdin, message); err != nil {
 		sendErrorToExtension(err)
 		os.Exit(1)
 	}
@@ -37,6 +37,8 @@ func main() {
 	}
 
 	switch method := dat["method"].(string); method {
+	case "getStatus":
+		sendToExtension(helperStatus())
 	case "openFolder", "openFile", "openFolderFromText", "openFileFromText":
 		openPath(method, dat["path"].(string))
 	case "showDiff":

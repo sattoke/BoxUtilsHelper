@@ -1,6 +1,5 @@
 ﻿!include StrFunc.nsh
 ${Using:StrFunc} StrRep
-!include ReplaceInFile.nsh
 !include nsDialogs.nsh
 !include LogicLib.nsh
 
@@ -51,8 +50,27 @@ FunctionEnd
 Section
     SetOutPath "$INSTDIR"
     File "boxutils-helper.exe"
-    File "boxutils-helper.json"
-    !insertmacro _ReplaceInFile "$INSTDIR\boxutils-helper.json" "__EXTENSION_ID__" "$Text_State"
+    ; Expand the ASCII host manifest using standard NSIS commands.
+    InitPluginsDir
+    File /oname=$PLUGINSDIR\host.json "boxutils-helper.json"
+    ClearErrors
+    FileOpen $0 "$PLUGINSDIR\host.json" r
+    IfErrors manifestError
+    FileOpen $1 "$INSTDIR\boxutils-helper.json" w
+    IfErrors manifestError
+    manifestLoop:
+        ClearErrors
+        FileRead $0 $2
+        IfErrors manifestDone
+        ${StrRep} $2 "$2" "__EXTENSION_ID__" "$Text_State"
+        FileWrite $1 "$2"
+        IfErrors manifestError
+        Goto manifestLoop
+    manifestError:
+        Abort "Native Messaging manifest could not be written."
+    manifestDone:
+    FileClose $0
+    FileClose $1
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     WriteRegStr HKCU "Software\Google\Chrome\NativeMessagingHosts\jp.toke.boxutils_helper" "" "$INSTDIR\boxutils-helper.json"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\jp.toke.boxutils_helper" "DisplayName" "BoxUtilsHelper"

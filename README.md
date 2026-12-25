@@ -12,8 +12,8 @@ GitHubからインストーラーのバイナリファイルを入手する方�
 ## GitHubにあるコードからインストーラーを作成する場合 (開発者向け)
 
 - 前提条件
-  - WSLを利用していること (付属のMakefileを使う場合)
-  - NSISがインストールされていること
+  - GNU Make と sed が利用できること（Linux、WSL、Dev Container など）
+  - NSIS の makensis が PATH にあること（別の場所にある場合は MAKENSIS で指定）
   - goがインストールされていること
 
 1. https://github.com/sattoke/BoxUtilsHelper をgitでcloneするか、当該URLの「Code」ボタンをクリックすると出てくる「Download ZIP」でダウンロードし、ZIPを適当なところに展開する。
@@ -22,7 +22,7 @@ GitHubからインストーラーのバイナリファイルを入手する方�
     $ git clone git@github.com:sattoke/BoxUtilsHelper.git
     ```
 
-1. WSLのシェルから、リポジトリのトップディレクトリで `make` を実行するとインストーラー (`Install-x.y.z.x86_64.exe`) が作成される。
+1. リポジトリのトップディレクトリで `make` を実行するとインストーラー (`Install-x.y.z.x86_64.exe`) が作成される。
 
     ```sh
     $ cd BoxUtilsHelper
@@ -57,3 +57,11 @@ BoxUtilsのポップアップメニューからフォルダやファイルを開
 - Windowsで「設定」→「アプリ」→「インストールされているアプリ」と辿り (もしくは「ファイル名を指定して実行」で `ms-settings:appsfeatures` を実行) 、BoxUtilsHelperをアンインストール
 - Windowsで「コントロールパネル」→「プログラムのアンインストール」と辿り (もしくは「ファイル名を指定して実行」で `appwiz.cpl` を実行) 、BoxUtilsHelperからアンインストール
 (
+
+## 接続確認と自動検出
+
+0.5.0 以降では BoxUtils の「セットアップ」から「接続を確認」を実行できる。Native Messaging の `getStatus` はバージョン、対応機能、Box Drive と比較ツールの候補を返す。ファイルを開いたり、比較ツールを起動したりする操作は行わない。
+
+Box Drive は CustomBoxLocation またはユーザープロファイル配下の Box フォルダを確認する。フォルダの存在だけでは同期状態は判定できない。比較ツールは Program Files 配下の WinMerge、Beyond Compare 5 / 4、KDiff3 の順で検索する。候補が異なる場合は拡張機能で手動指定する。
+
+検出処理のテストはリポジトリ直下で `GO111MODULE=off go test -v` を実行する。
