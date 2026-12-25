@@ -1,50 +1,132 @@
-﻿!include StrFunc.nsh
+﻿Unicode true
+!include MUI2.nsh
+!include StrFunc.nsh
 ${Using:StrFunc} StrRep
 !include nsDialogs.nsh
 !include LogicLib.nsh
 
-Unicode true
-LoadLanguageFile "${NSISDIR}\Contrib\Language files\Japanese.nlf"
 Name "BoxUtilsHelper"
 OutFile "__INSTALLER__"
 InstallDir "$LOCALAPPDATA\BoxUtilsHelper"
 RequestExecutionLevel user
-XPStyle on
 
-Var Dialog
-Var Label
-Var Text
-Var Text_State
+!define STORE_ID "gagpkhipmdbjnflmcfjjchoielldogmm"
+Var ExtensionID
+Var DeveloperMode
+Var CustomID
+Var StoreChoice
+Var DevChoice
+Var IDHelp
+Var IDInput
 
-Page license
-Page custom nsDialogsPage nsDialogsPageLeave
-Page instfiles
+!insertmacro MUI_PAGE_LICENSE "LICENSE"
+Page custom ExtensionPage ExtensionLeave
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
 
-LicenseData LICENSE
+!insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Japanese"
+
+LangString PageTitle ${LANG_ENGLISH} "Connect to BoxUtils"
+LangString PageTitle ${LANG_JAPANESE} "BoxUtils との接続"
+LangString PageHint ${LANG_ENGLISH} "How did you install the BoxUtils extension in Chrome?"
+LangString PageHint ${LANG_JAPANESE} "Chrome 拡張機能 BoxUtils のインストール方法を選んでください。"
+LangString StoreOption ${LANG_ENGLISH} "Chrome Web Store (recommended)"
+LangString StoreOption ${LANG_JAPANESE} "Chrome ウェブストアからインストールした方（通常はこちら）"
+LangString StoreHint ${LANG_ENGLISH} "For the store version, keep this selection and click Install."
+LangString StoreHint ${LANG_JAPANESE} "ストア版をお使いの場合は、このまま「インストール」を押してください。"
+LangString DevOption ${LANG_ENGLISH} "Developers — unpacked BoxUtils or a custom extension ID"
+LangString DevOption ${LANG_JAPANESE} "開発者向け — 展開した拡張機能を読み込んだ方・別の ID を使う方"
+LangString IDPrompt ${LANG_ENGLISH} "Paste the extension ID from BoxUtils options → Setup → BoxUtilsHelper. You can also find it at chrome://extensions with Developer mode on. Only the extension with this ID can connect."
+LangString IDPrompt ${LANG_JAPANESE} "BoxUtils の「オプション」→「セットアップ」→「BoxUtilsHelper」から拡張機能 ID をコピーし、下に貼り付けてください。chrome://extensions でデベロッパー モードを有効にしても確認できます。この ID の拡張機能だけが接続できます。"
+LangString InvalidID ${LANG_ENGLISH} "Enter the 32-character BoxUtils extension ID using only lowercase letters a through p. Do not include a URL or spaces."
+LangString InvalidID ${LANG_JAPANESE} "BoxUtils の拡張機能 ID は半角小文字の a～p だけで構成される 32 文字です。URL や空白を含めずに貼り付けてください。"
+LangString ManifestError ${LANG_ENGLISH} "Could not write the BoxUtilsHelper connection settings."
+LangString ManifestError ${LANG_JAPANESE} "BoxUtilsHelper の接続設定を書き込めませんでした。"
 
 Function .onInit
-    StrCpy $Text_State "gagpkhipmdbjnflmcfjjchoielldogmm"
+    StrCpy $ExtensionID "${STORE_ID}"
+    StrCpy $DeveloperMode ${BST_UNCHECKED}
 FunctionEnd
 
-Function nsDialogsPage
+Function ExtensionPage
+    !insertmacro MUI_HEADER_TEXT "$(PageTitle)" "$(PageHint)"
     nsDialogs::Create 1018
-    Pop $Dialog
-
-    ${If} $Dialog == error
-        Abort
+    Pop $0
+    ${If} $0 == error
+        Quit
     ${EndIf}
 
-    ${NSD_CreateLabel} 0 0 100% 12u "拡張機能のIDを入力してください。"
-    Pop $Label
+    ${NSD_CreateFirstRadioButton} 0 0 100% 16u "$(StoreOption)"
+    Pop $StoreChoice
+    ${NSD_CreateLabel} 12u 17u 95% 23u "$(StoreHint)"
+    Pop $0
+    ${NSD_CreateAdditionalRadioButton} 0 43u 100% 20u "$(DevOption)"
+    Pop $DevChoice
+    ${NSD_CreateLabel} 12u 65u 95% 47u "$(IDPrompt)"
+    Pop $IDHelp
+    ${NSD_CreateText} 12u 114u 95% 14u "$CustomID"
+    Pop $IDInput
 
-    ${NSD_CreateText} 0 13u 100% 12u $Text_State
-    Pop $Text
-
+    ${If} $DeveloperMode == ${BST_CHECKED}
+        ${NSD_Check} $DevChoice
+    ${Else}
+        ${NSD_Check} $StoreChoice
+    ${EndIf}
+    ${NSD_OnClick} $StoreChoice ChoiceChanged
+    ${NSD_OnClick} $DevChoice ChoiceChanged
+    ${NSD_OnChange} $IDInput RememberID
+    Call UpdateFields
     nsDialogs::Show
 FunctionEnd
 
-Function nsDialogsPageLeave
-    ${NSD_GetText} $Text $Text_State
+Function RememberID
+    Pop $0
+    ${NSD_GetText} $IDInput $CustomID
+FunctionEnd
+
+Function ChoiceChanged
+    Pop $0
+    Call UpdateFields
+FunctionEnd
+
+Function UpdateFields
+    ${NSD_GetState} $DevChoice $DeveloperMode
+    ${If} $DeveloperMode == ${BST_CHECKED}
+        ShowWindow $IDHelp ${SW_SHOW}
+        ShowWindow $IDInput ${SW_SHOW}
+    ${Else}
+        ShowWindow $IDHelp ${SW_HIDE}
+        ShowWindow $IDInput ${SW_HIDE}
+    ${EndIf}
+FunctionEnd
+
+Function ExtensionLeave
+    StrCpy $ExtensionID "${STORE_ID}"
+    ${If} $DeveloperMode != ${BST_CHECKED}
+        Return
+    ${EndIf}
+    ${NSD_GetText} $IDInput $CustomID
+    StrLen $0 $CustomID
+    IntCmp $0 32 validate invalid invalid
+    validate:
+        IntOp $0 $0 - 1
+        StrCpy $1 $CustomID 1 $0
+        StrCpy $2 0
+    match:
+        StrCpy $3 "abcdefghijklmnop" 1 $2
+        StrCmpS $1 $3 matched
+        IntOp $2 $2 + 1
+        IntCmp $2 16 invalid match invalid
+    matched:
+        IntCmp $0 0 valid invalid validate
+    invalid:
+        MessageBox MB_OK|MB_ICONEXCLAMATION "$(InvalidID)"
+        ${NSD_SetFocus} $IDInput
+        Abort
+    valid:
+        StrCpy $ExtensionID $CustomID
 FunctionEnd
 
 Section
@@ -62,12 +144,12 @@ Section
         ClearErrors
         FileRead $0 $2
         IfErrors manifestDone
-        ${StrRep} $2 "$2" "__EXTENSION_ID__" "$Text_State"
+        ${StrRep} $2 "$2" "__EXTENSION_ID__" "$ExtensionID"
         FileWrite $1 "$2"
         IfErrors manifestError
         Goto manifestLoop
     manifestError:
-        Abort "Native Messaging manifest could not be written."
+        Abort "$(ManifestError)"
     manifestDone:
     FileClose $0
     FileClose $1

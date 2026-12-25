@@ -30,21 +30,22 @@ GitHubからインストーラーのバイナリファイルを入手する方�
     ```
 
 # インストール方法
-BoxUtilsHelperをインストールする前にChrome拡張機能 [BoxUtils](https://github.com/sattoke/BoxUtils) をインストールしておくこと。
-このBoxUtilsのインストール方法に応じて、BoxUtilsHelperのインストール手順が異なるため、
-「BoxUtilsをchrome ウェブストアからインストールした場合」と「BoxUtilsをchrome ウェブストア以外(GitHub)からインストールした場合」の適切な方に従ってインストールすること。
-いずれの方法でインストールした場合でも、インストール先は `%LOCALAPPDATA%\BoxUtilsHelper` となる。
 
-## BoxUtilsをchrome ウェブストアからインストールした場合 (一般利用者向け：通常はこちらを利用すること)
-1. インストーラー (`BoxUtilsHelper-x.y.z-x64-Setup.exe`) を実行
-1. 拡張機能のIDの入力を求められる画面ではデフォルトの値 (`gagpkhipmdbjnflmcfjjchoielldogmm`) のままとし、後はインストーラの指示通りに進めればよい。
+Chrome 拡張機能 [BoxUtils](https://github.com/sattoke/BoxUtils) を先にインストールする。
+Windows で `BoxUtilsHelper-x.y.z-x64-Setup.exe` を実行し、ライセンスを確認する。
+インストーラーは Windows の表示言語に応じて日本語または英語で表示される。インストール先は `%LOCALAPPDATA%\BoxUtilsHelper`。
 
-## BoxUtilsをchrome ウェブストア以外(GitHub)からインストールした場合 (開発者向け)
-1. Chromeのアドレスバーに `chrome://extensions/` と入力するか、Chromeのメニュー（ケバブメニュー）から、「設定」→「拡張機能」と選択することで拡張機能の管理画面を開く
-1. 拡張機能一覧からBoxUtilsを探し、そこの `ID` 欄に記載されている拡張機能のID(英字32桁)をメモする。
-1. BoxUtilsHelperのインストーラー (`BoxUtilsHelper-x.y.z-x64-Setup.exe`) を実行する。
-1. 拡張機能のIDの入力を求められるためメモした拡張機能のIDを入力して、後はインストーラの指示通りに進める。
+## Chrome ウェブストア版を使う場合
 
+「Chrome ウェブストアからインストールした方」が選ばれているので、そのまま「インストール」を押す。拡張機能 ID の入力は不要。
+
+## 展開した拡張機能を使う場合（開発者向け）
+
+1. 「開発者向け」を選ぶと、拡張機能 ID の入力欄が表示される。
+1. 接続したい BoxUtils の「オプション」→「セットアップ」→「BoxUtilsHelper」で拡張機能 ID をコピーする。`chrome://extensions/` でデベロッパー モードを有効にしても確認できる。
+1. ID（半角小文字 a～p の 32 文字）だけを貼り付けて「インストール」を押す。接続を許可するのは指定した ID の拡張機能だけなので、別の ID に切り替えるときはインストーラーを再実行する。
+
+どちらの場合も、完了したら BoxUtils の「セットアップ」で「接続を確認」を押す。
 
 # 使用方法
 BoxUtilsのポップアップメニューからフォルダやファイルを開くアイコンをクリックするとBoxUtilsHelperが呼び出されてBoxDrive経由でフォルダやファイルが開かれる(BoxUtilsHelperの実行ファイルなどを直接実行することはない)。
