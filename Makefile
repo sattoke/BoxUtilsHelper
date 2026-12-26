@@ -14,7 +14,7 @@ NSI_SRC = Install.tmpl.nsi
 NSI_DST = Install.nsi
 INSTALLER = BoxUtilsHelper-$(VERSION)-$(ARCH)-Setup.exe
 EXE = boxutils-helper.exe
-SRC = excel.go office.go preprocess.go boxutils-helper.go status.go status_windows.go
+SRC = cache.go checks.go excel.go office.go preprocess.go boxutils-helper.go status.go status_windows.go
 BUILD_OPTIONS = GOOS=windows GOARCH=amd64
 
 .PHONY: all

@@ -68,11 +68,19 @@ func main() {
 	}
 
 	switch method := dat["method"].(string); method {
+	case "cacheInfo", "cacheOpen", "cacheClear":
+		sendToExtension(cacheRequest(method, 0))
+	case "checkCommand", "testTool", "testPreprocess":
+		value, _ := dat["value"].(string)
+		sendToExtension(checkEnvironment(method, value))
 	case "getStatus":
 		sendToExtension(helperStatus())
 	case "openFolder", "openFile", "openFolderFromText", "openFileFromText":
 		openPath(method, dat["path"].(string))
 	case "showDiff":
+		if days, _ := dat["retentionDays"].(float64); days == 7 || days == 30 || days == 90 {
+			cacheRequest("expire", days)
+		}
 		mode, _ := dat["preprocess"].(string)
 		showDiff(mode, dat["accessToken"].(string), dat["commandOptions"].(string), dat["url1"].(string), dat["versionNo1"].(string), dat["url2"].(string), dat["versionNo2"].(string))
 	default:
