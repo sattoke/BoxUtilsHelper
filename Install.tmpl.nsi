@@ -11,6 +11,7 @@ InstallDir "$LOCALAPPDATA\BoxUtilsHelper"
 RequestExecutionLevel user
 
 !define STORE_ID "gagpkhipmdbjnflmcfjjchoielldogmm"
+Var ExistingID
 Var ExtensionID
 Var DeveloperMode
 Var CustomID
@@ -45,13 +46,41 @@ LangString InvalidID ${LANG_JAPANESE} "BoxUtils の拡張機能 ID は半角小�
 LangString ManifestError ${LANG_ENGLISH} "Could not write the BoxUtilsHelper connection settings."
 LangString ManifestError ${LANG_JAPANESE} "BoxUtilsHelper の接続設定を書き込めませんでした。"
 
+LangString UpdateHint ${LANG_ENGLISH} "Your existing connection is selected. Click Install to keep it, or change it below."
+LangString UpdateHint ${LANG_JAPANESE} "現在の接続設定を選択しています。このまま「インストール」を押すと設定を引き継ぎます。"
+LangString ReadError ${LANG_ENGLISH} "Could not identify a single registered BoxUtils extension ID. Continue and replace the connection settings with a new selection?"
+LangString ReadError ${LANG_JAPANESE} "登録済みの拡張機能 ID を 1 件に特定できませんでした。接続設定を選び直して上書きしますか？"
+
 Function .onInit
     StrCpy $ExtensionID "${STORE_ID}"
     StrCpy $DeveloperMode ${BST_UNCHECKED}
+    IfFileExists "$INSTDIR\boxutils-helper.json" 0 done
+    InitPluginsDir
+    ; Only run the executable included in this installer, never the installed copy.
+    File /oname=$PLUGINSDIR\read-id.exe "boxutils-helper.exe"
+    nsExec::ExecToStack '"$PLUGINSDIR\read-id.exe" --installed-extension-id "$INSTDIR\boxutils-helper.json"'
+    Pop $0
+    Pop $ExistingID
+    StrCmp $0 "0" 0 readError
+    StrCmp $ExistingID "" readError
+    StrCpy $ExtensionID $ExistingID
+    StrCmp $ExistingID "${STORE_ID}" done
+    StrCpy $DeveloperMode ${BST_CHECKED}
+    StrCpy $CustomID $ExistingID
+    Goto done
+    readError:
+        StrCpy $ExistingID ""
+        MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "$(ReadError)" /SD IDNO IDYES done
+        Abort
+    done:
 FunctionEnd
 
 Function ExtensionPage
-    !insertmacro MUI_HEADER_TEXT "$(PageTitle)" "$(PageHint)"
+    ${If} $ExistingID == ""
+        !insertmacro MUI_HEADER_TEXT "$(PageTitle)" "$(PageHint)"
+    ${Else}
+        !insertmacro MUI_HEADER_TEXT "$(PageTitle)" "$(UpdateHint)"
+    ${EndIf}
     nsDialogs::Create 1018
     Pop $0
     ${If} $0 == error

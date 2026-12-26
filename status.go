@@ -38,6 +38,6 @@ func helperStatus() map[string]any {
 	return map[string]any{
 		"status": "success", "version": strings.TrimSpace(version),
 		"boxDriveRoot": root, "diffTool": diff,
-		"capabilities": []string{"openFolder", "openFile", "showDiff"},
+		"capabilities": []string{"openFolder", "openFile", "showDiff", "officeDiff", "excelDiff", "sheetGrid"},
 	}
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"syscall"
 	"unsafe"
 )
@@ -22,4 +23,9 @@ func boxParent() string {
 		return os.Getenv("USERPROFILE")
 	}
 	return syscall.UTF16ToString(buf[:size/2])
+}
+
+func runHidden(cmd *exec.Cmd) error {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	return cmd.Run()
 }

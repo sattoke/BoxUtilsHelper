@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha1"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -13,10 +14,40 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
+// The installer invokes its bundled copy before replacing the installed helper.
+func installedExtensionID(data []byte) (string, error) {
+	var host struct {
+		Name    string   `json:"name"`
+		Origins []string `json:"allowed_origins"`
+	}
+	if err := json.Unmarshal(data, &host); err != nil || host.Name != "jp.toke.boxutils_helper" || len(host.Origins) != 1 {
+		return "", errors.New("invalid BoxUtilsHelper manifest")
+	}
+	match := regexp.MustCompile(`^chrome-extension://([a-p]{32})/$`).FindStringSubmatch(host.Origins[0])
+	if match == nil {
+		return "", errors.New("invalid extension origin")
+	}
+	return match[1], nil
+}
+
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--installed-extension-id" {
+		data, err := os.ReadFile(os.Args[2])
+		if err != nil {
+			os.Exit(1)
+		}
+		id, err := installedExtensionID(data)
+		if err != nil {
+			os.Exit(1)
+		}
+		fmt.Print(id)
+		return
+	}
+
 	// ネイティブメッセージングのメッセージの先頭32bitはその後に続くUTF-8でエンコードされたJSONの長さ
 	var length int32
 	if err := binary.Read(os.Stdin, binary.LittleEndian, &length); err != nil {
@@ -42,7 +73,8 @@ func main() {
 	case "openFolder", "openFile", "openFolderFromText", "openFileFromText":
 		openPath(method, dat["path"].(string))
 	case "showDiff":
-		showDiff(dat["accessToken"].(string), dat["commandOptions"].(string), dat["url1"].(string), dat["versionNo1"].(string), dat["url2"].(string), dat["versionNo2"].(string))
+		mode, _ := dat["preprocess"].(string)
+		showDiff(mode, dat["accessToken"].(string), dat["commandOptions"].(string), dat["url1"].(string), dat["versionNo1"].(string), dat["url2"].(string), dat["versionNo2"].(string))
 	default:
 		sendErrorStringToExtension("Unimplemented method.")
 		os.Exit(1)
@@ -143,7 +175,7 @@ func sendToExtension(response map[string]any) {
 	}
 }
 
-func showDiff(accessToken, commandOptions, url1, versionNo1, url2, versionNo2 string) {
+func showDiff(mode, accessToken, commandOptions, url1, versionNo1, url2, versionNo2 string) {
 	filePath1, err := downloadFile(accessToken, url1, versionNo1)
 	if err != nil {
 		sendErrorToExtension(err)
@@ -159,12 +191,32 @@ func showDiff(accessToken, commandOptions, url1, versionNo1, url2, versionNo2 st
 	// cmd.exeの二重引用符の処理が直観的でないのと
 	// 将来的なWindows以外への対応も想定してひとまず簡易的に自前でパース
 	args := splitString(commandOptions)
-	args = append(args, filePath1)
-	args = append(args, filePath2)
+	if len(args) == 0 && mode != "cells" {
+		sendErrorStringToExtension("Missing comparison command")
+		return
+	}
+	files, dir, err := prepareComparison(mode, [2]string{filePath1, filePath2}, versionNo1, versionNo2)
+	if err != nil {
+		item := 0
+		if e, ok := err.(comparisonError); ok {
+			item = e.item
+		}
+		sendToExtension(map[string]any{"status": "error", "code": err.Error(), "item": item})
+		return
+	}
+	if mode == "cells" {
+		// Open only the generated report with Windows' default HTML handler.
+		args = []string{"explorer.exe", files[0]}
+	} else {
+		args = append(args, files[0], files[1])
+	}
 	cmd := exec.Command(args[0], args[1:]...)
 
 	err = cmd.Start()
 	if err != nil {
+		if dir != "" {
+			os.RemoveAll(dir)
+		}
 		sendErrorStringToExtension("Error in starting the diff tool.")
 		os.Exit(1)
 	}
@@ -211,47 +263,95 @@ func downloadFile(accessToken, fileUrl, versionNo string) (string, error) {
 		return "", err
 	}
 
-	versionList := makeVersionList(fileInfo, versions)
-
-	userCacheDir, err := os.UserCacheDir()
+	version, err := resolveVersion(fileInfo, versions, versionNo)
 	if err != nil {
 		return "", err
 	}
-
-	parsedUrl, err := url.Parse(fileUrl)
+	dir, err := os.UserCacheDir()
 	if err != nil {
 		return "", err
 	}
-
-	host := parsedUrl.Hostname()
-
-	cacheFilePath := filepath.Join(
-		userCacheDir,
-		"BoxUtilsHelper",
-		"cache",
-		host,
-		"files",
-		fileInfo["id"].(string),
-		versionNo,
-		fileInfo["name"].(string),
-	)
-
-	if fileExists(cacheFilePath) {
-		// 既にダウンロード済みなのでダウンロード自体はスキップして正常応答する
-		return cacheFilePath, nil
-	}
-
-	err = downloadContent(accessToken, fileUrl, versionList[versionNo], "", "", cacheFilePath)
+	parsed, err := url.Parse(fileUrl)
 	if err != nil {
 		return "", err
 	}
-
-	return cacheFilePath, nil
+	id, _ := fileInfo["id"].(string)
+	name, _ := fileInfo["name"].(string)
+	if !numericID.MatchString(id) || name == "" || filepath.Base(name) != name || name == "." || name == ".." || strings.ContainsAny(name, "/\\:") {
+		return "", errors.New("invalid Box file metadata")
+	}
+	// V1 can refer to different versions as Box rolls the history window.
+	// Keep legacy cache entries untouched and use the immutable version ID.
+	path := filepath.Join(dir, "BoxUtilsHelper", "cache", parsed.Hostname(), "files", id, "version-"+version.id, name)
+	if version.digest != "" {
+		if f, err := os.Open(path); err == nil {
+			err = version.verify(f, io.Discard)
+			f.Close()
+			if err == nil {
+				return path, nil
+			}
+		}
+	}
+	if err := downloadContent(accessToken, fileUrl, version, path); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
-func fileExists(filePath string) bool {
-	_, err := os.Stat(filePath)
-	return err == nil
+var numericID = regexp.MustCompile("^[0-9]+$")
+
+type boxVersion struct {
+	id, digest string
+	size       int64
+}
+
+func resolveVersion(file, versions map[string]any, label string) (boxVersion, error) {
+	invalid := errors.New("Box version unavailable")
+	number, err := strconv.Atoi(strings.TrimPrefix(label, "V"))
+	total, ok := versions["total_count"].(float64)
+	if err != nil || number < 1 || label != "V"+strconv.Itoa(number) || !ok || total < 0 || float64(int(total)) != total {
+		return boxVersion{}, invalid
+	}
+	index := int(total) - number
+	var meta map[string]any
+	if index == -1 {
+		meta, _ = file["file_version"].(map[string]any)
+	} else {
+		entries, _ := versions["entries"].([]any)
+		if index < 0 || index >= len(entries) {
+			return boxVersion{}, invalid
+		}
+		meta, _ = entries[index].(map[string]any)
+	}
+	id, _ := meta["id"].(string)
+	if !numericID.MatchString(id) {
+		return boxVersion{}, invalid
+	}
+	digest, _ := meta["sha1"].(string)
+	if index == -1 {
+		if digest == "" {
+			digest, _ = file["sha1"].(string)
+		}
+		meta = file
+	}
+	v := boxVersion{id, digest, -1}
+	if size, ok := meta["size"].(float64); ok {
+		v.size = int64(size)
+	}
+	return v, nil
+}
+
+// Box supplies SHA-1 as a file checksum, including for historical versions.
+func (v boxVersion) verify(src io.Reader, dst io.Writer) error {
+	h := sha1.New()
+	n, err := io.Copy(io.MultiWriter(dst, h), src)
+	if err != nil {
+		return err
+	}
+	if (v.size >= 0 && n != v.size) || (v.digest != "" && !strings.EqualFold(fmt.Sprintf("%x", h.Sum(nil)), v.digest)) {
+		return errors.New("Box download does not match file metadata")
+	}
+	return nil
 }
 
 func getFileDirInfo(url, accessToken string) (map[string]any, error) {
@@ -273,6 +373,9 @@ func getFileDirInfo(url, accessToken string) (map[string]any, error) {
 		return nil, err
 	}
 	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Box metadata HTTP %d", res.StatusCode)
+	}
 
 	body, err := ioutil.ReadAll(res.Body)
 	if err != nil {
@@ -327,6 +430,9 @@ func getVersions(accessToken, url string) (map[string]any, error) {
 		return nil, err
 	}
 	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Box metadata HTTP %d", res.StatusCode)
+	}
 
 	body, err := ioutil.ReadAll(res.Body)
 	if err != nil {
@@ -369,14 +475,12 @@ func getVersionsApiEndpoint(taburl string) (string, error) {
 	return fmt.Sprintf("https://api.box.com/2.0/%ss/%s/versions", t, id), nil
 }
 
-func downloadContent(accessToken, url, versionId, start, length, filepath string) error {
-	// 対象が空ファイルの場合、Rangeヘッダを設定するとステータスコード416が返ってくるので注意
-
+func downloadContent(accessToken, url string, version boxVersion, path string) error {
 	endpoint, err := getContentApiEndpoint(url)
 	if err != nil {
 		return err
 	}
-	endpoint += "?version=" + versionId
+	endpoint += "?version=" + version.id
 
 	req, err := http.NewRequest("GET", endpoint, nil)
 	if err != nil {
@@ -392,51 +496,24 @@ func downloadContent(accessToken, url, versionId, start, length, filepath string
 	}
 	defer res.Body.Close()
 
-	err = saveToFile(res.Body, filepath)
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("Box download HTTP %d", res.StatusCode)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".download-*")
 	if err != nil {
 		return err
 	}
-
-	return nil
-}
-
-func saveToFile(data io.Reader, filePath string) error {
-	dir := filepath.Dir(filePath)
-	err := os.MkdirAll(dir, os.ModePerm)
+	defer os.Remove(f.Name())
+	err = version.verify(res.Body, f)
+	closeErr := f.Close()
 	if err != nil {
 		return err
 	}
-
-	file, err := os.Create(filePath)
-	if err != nil {
-		return err
+	if closeErr != nil {
+		return closeErr
 	}
-	defer file.Close()
-
-	_, err = io.Copy(file, data)
-	if err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func makeVersionList(file map[string]any, versions map[string]any) map[string]string {
-	result := make(map[string]string)
-
-	totalCount := int(versions["total_count"].(float64))
-
-	if totalCount > 0 {
-		entries := versions["entries"].([]any)
-		for index := range entries {
-			key := fmt.Sprintf("V%d", totalCount-index)
-			entry := entries[index].(map[string]any)
-			result[key] = entry["id"].(string)
-		}
-	}
-
-	lastKey := fmt.Sprintf("V%d", totalCount+1)
-	result[lastKey] = file["file_version"].(map[string]any)["id"].(string)
-
-	return result
+	return os.Rename(f.Name(), path)
 }

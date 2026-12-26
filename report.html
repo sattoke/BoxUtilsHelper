@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>BoxUtils · Excel</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f6fb;--panel:#fff;--ink:#192c45;--soft:#536782;--line:#d7e0ed;--blue:#125db8;--green:#136846;--red:#ac3442;--violet:#7a40b5}
+@media(prefers-color-scheme:dark){:root{--bg:#101925;--panel:#192538;--ink:#eef4ff;--soft:#a7bad0;--line:#384960;--blue:#85bdff;--green:#72d8ad;--red:#ffa6ae;--violet:#d1acff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+main{max-width:1440px;margin:auto;padding:clamp(14px,3vw,44px)}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header strong{color:var(--blue);font-size:18px}
+h1{font-size:22px;margin:0;padding-left:12px;border-left:1px solid var(--line)}
+section,article{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:auto}
+section{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:14px 18px;margin:20px 0}
+strong,td{overflow-wrap:anywhere}
+small,footer,#result{color:var(--soft)}
+small{display:block;font-size:13px}
+nav,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0}
+input,select,button{font:inherit;background:var(--panel);color:inherit;border-radius:7px;border:1px solid var(--line);padding:7px 10px;max-width:100%}
+input{flex:1;min-width:180px}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
+table{width:100%;border-collapse:collapse;table-layout:fixed;min-width:740px}
+th,td{text-align:left;padding:12px 14px;vertical-align:top;border-bottom:1px solid var(--line)}
+th{color:var(--soft);font-size:13px}th:first-child{width:16%}th:nth-child(2){width:11%}th:nth-child(3){width:16%}
+td{white-space:pre-wrap}td:nth-child(2),code{font:14px/1.6 ui-monospace,monospace}code{display:block;color:var(--violet)}
+td:nth-child(3){color:var(--blue);font-weight:600}
+tr[data-type$=dded] td:nth-child(3){color:var(--green)}
+tr[data-type$=emoved] td:nth-child(3){color:var(--red)}
+tr[data-type=formula] td:nth-child(3){color:var(--violet)}
+#empty{text-align:center;padding:24px}footer span:first-child{flex:1}
+</style>
+<main>
+<header><strong>BoxUtils</strong><h1></h1></header>
+<section><div><small></small><strong>{{index .Files 0}}</strong></div><div><small></small><strong>{{index .Files 1}}</strong></div></section>
+<nav><select id="sheet"></select><select id="kind"></select><input type="search" id="search"><span role="status" id="result"></span></nav>
+<article><table><thead><tr></tr></thead><tbody></tbody></table><div id="empty" hidden></div></article>
+<footer><span></span><button id="prev"></button><span id="page"></span><button id="next"></button></footer>
+</main>
+<script>
+"use strict";
+const data = {{.}};
+const ja=navigator.language.startsWith("ja"), t=(a,b)=>ja?a:b;
+document.documentElement.lang=t("ja","en");
+const el=s=>document.querySelector(s);
+document.title="BoxUtils · "+(el("h1").textContent=t("Excel セル差分レポート","Excel cell changes"));
+const labels={added:t("追加","Added"),removed:t("削除","Removed"),value:t("値変更","Value"),formula:t("数式変更","Formula"),type:t("型変更","Data type"),sheetAdded:t("シート追加","Sheet added"),sheetRemoved:t("シート削除","Sheet removed")};
+const types={number:t("数値","Number"),text:t("文字列","Text"),b:t("論理値","Boolean"),e:t("エラー","Error"),d:t("日付","Date")};
+const headings=ja?["シート","セル","種類","比較元","比較先"]:["Sheet","Cell","Change","Source","Target"];
+for(const title of headings){const th=document.createElement("th");th.textContent=title;el("thead tr").append(th)}
+document.querySelectorAll("section small").forEach((s,i)=>s.textContent=headings[3+i]);
+const sheet=el("#sheet"),kind=el("#kind"),search=el("#search");
+sheet.setAttribute("aria-label",headings[0]);kind.setAttribute("aria-label",headings[2]);
+sheet.add(new Option(t("全シート","All sheets"),""));
+data.Sheets.forEach(s=>sheet.add(new Option(s,s)));
+kind.add(new Option(t("すべての種類","All changes"),""));
+for(const [key,label] of Object.entries(labels))kind.add(new Option(label,key));
+search.placeholder=t("セル番地・値・数式で検索","Search cells, values or formulas");
+search.setAttribute("aria-label",search.placeholder);
+el("footer span").textContent=t("シート名とセル番地で照合。保存値と数式を表示。書式は対象外です。","Matched by sheet name and address. Stored values and formulas only.");
+el("#prev").textContent=t("前へ","Previous");el("#next").textContent=t("次へ","Next");
+let rows=[],page=0;
+const size=100;
+function render(){
+ const body=el("tbody");body.replaceChildren();
+ for(const d of rows.slice(page*size,(page+1)*size)){
+  const tr=body.insertRow();tr.dataset.type=d.Type;
+  for(const s of [d.Sheet,d.Address||"—",labels[d.Type]])tr.insertCell().textContent=s;
+  for(const c of [d.Before,d.After]){
+   const td=tr.insertCell();
+   if(!c){td.textContent="—";continue}
+   td.textContent=c.Value;
+   if(c.Formula){const code=document.createElement("code");code.textContent="="+c.Formula;td.append(code)}
+   if(d.Type==="type"){const sub=document.createElement("small");sub.textContent=types[c.Kind]||c.Kind;td.append(sub)}
+  }
+ }
+ el("#empty").hidden=rows.length>0;
+ el("#empty").textContent=data.Changes.length?t("一致する差分はありません","No matching changes"):t("差分はありません","No changes");
+ el("#result").textContent=rows.length+" / "+data.Changes.length+t(" 件"," changes");
+ el("#prev").disabled=page===0;el("#next").disabled=(page+1)*size>=rows.length;
+ el("#page").textContent=(page+1)+" / "+Math.max(1,Math.ceil(rows.length/size));
+}
+function filter(){
+ const q=search.value.toLowerCase();
+ rows=data.Changes.filter(d=>(!sheet.value||sheet.value===d.Sheet)&&(!kind.value||kind.value===d.Type)&&
+ (!q||[d.Address,d.Before?.Value,d.Before?.Formula,d.After?.Value,d.After?.Formula].some(v=>v?.toLowerCase().includes(q))));
+ page=0;render();
+}
+sheet.onchange=kind.onchange=search.oninput=filter;
+el("#prev").onclick=()=>{page--;render()};
+el("#next").onclick=()=>{page++;render()};
+filter();
+</script>
+</html>
